@@ -156,3 +156,29 @@ def test_a_rewrapped_line_still_matches():
         ),
         _FRAGMENT_RESUME,
     ).ok
+
+
+# -- reading compound numerals ----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("two engineers", {"2"}),
+        ("five hundred defects", {"500"}),
+        ("twenty-five people", {"25"}),
+        ("two thousand users", {"2000"}),
+        ("five hundred and twenty tickets", {"520"}),
+        ("a hundred releases", {"100"}),  # a scale word with no number before it
+        ("three million rows", {"3000000"}),
+        ("two teams and three services", {"2", "3"}),
+        ("no numbers here", set()),
+        ("1,500 bugs and twelve engineers", {"1500", "12"}),
+        ("hundreds of defects", set()),  # vague, not a count
+        ("mentored two", {"2"}),  # the text ends mid-number
+    ],
+)
+def test_numbers_are_read_the_same_however_they_are_written(text, expected):
+    from app.guard import _numbers
+
+    assert _numbers(text) == expected

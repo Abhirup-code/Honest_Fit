@@ -62,7 +62,10 @@ def _worded_numbers(text: str) -> set[int]:
         if key in _ONES:
             run_part += _ONES[key]
             in_run = True
-        elif key in _SCALES and in_run:
+        elif key in _SCALES:
+            # No "and in_run" here: "a hundred releases" is a hundred. Only the exact singular
+            # counts, so the vague "hundreds of defects" stays unread rather than becoming 100.
+            in_run = True
             scale = _SCALES[key]
             if scale == 100:
                 run_part = max(run_part, 1) * 100
