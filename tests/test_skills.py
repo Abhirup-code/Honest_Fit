@@ -122,3 +122,35 @@ def test_finding_skills_stays_fast_on_a_full_length_resume():
     start = time.perf_counter()
     find_skills(text, named_outright=True)
     assert time.perf_counter() - start < 0.5
+
+
+# -- lambda the keyword is not Lambda the AWS service -----------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Comfortable with lambda expressions and streams in Java",
+        "Used lambda functions and list comprehensions in Python",
+        "Prefers a lambda over a named function here",
+    ],
+)
+def test_the_lambda_keyword_is_not_an_aws_service(text):
+    """A Java post saying "lambda expressions" listed AWS Lambda as a skill the reader lacked,
+    for a service the post never mentioned."""
+    assert "Lambda" not in find_skills(text, named_outright=True)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Experience with AWS Lambda and S3", "Deployed a Lambda behind API Gateway", "Skills: Lambda, EC2, S3"],
+)
+def test_the_aws_service_is_still_recognised(text):
+    assert "Lambda" in find_skills(text, named_outright=True)
+
+
+def test_a_java_post_does_not_report_a_missing_aws_service():
+    from app.matcher import analyze
+
+    analysis = analyze("Requirements: Java, lambda expressions and streams", "Skills: Java, Python")
+    assert [m.skill for m in analysis.missing] == []

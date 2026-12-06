@@ -70,7 +70,10 @@ SKILLS: tuple[Skill, ...] = (
     _s("Azure", "cloud", "Microsoft Azure"),
     _s("GCP", "cloud", "Google Cloud", "Google Cloud Platform"),
     _s("EC2", "aws-compute"),
-    _s("Lambda", "aws-compute", "AWS Lambda"),
+    # Capitalised only: "lambda expressions" in Java and "lambda functions" in Python are
+    # ordinary vocabulary, and matching them told people a Java post wanted an AWS service it
+    # had never mentioned. Same treatment as React, Rust and Excel above.
+    _s("Lambda", "aws-compute", "AWS Lambda", case_sensitive=True),
     _s("S3", "aws-storage", "Amazon S3"),
     _s("IAM", "access", "AWS IAM", "identity and access management"),
     _s("CloudWatch", "monitoring", "AWS CloudWatch"),
