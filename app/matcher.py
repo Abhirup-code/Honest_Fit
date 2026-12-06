@@ -26,9 +26,16 @@ _PREFERRED_LINE = re.compile(
 _SENTENCE = re.compile(r"(?<=[.;!?])\s+")
 # "5+ years", "3-5 years of experience", "at least two years". Years are the requirement people
 # are screened out on most often, and a skill match alone says nothing about them.
+# The gap between a number and the word "years": spaces and plus signs, taken possessively so
+# the engine never tries a different split of them. Written as \s*(?:\+|plus)?\s* it had two
+# runs of optional whitespace either side of an optional token, which is a quadratic number of
+# ways to divide one run of spaces. "5" followed by 20,000 spaces, which is inside MAX_TEXT,
+# took seven seconds of CPU; CodeQL calls this a polynomial regular expression on uncontrolled
+# data and it is right. A possessive class matches the run once and never reconsiders.
+_GAP = r"[\s+]*+"
 _YEARS = re.compile(
-    r"(?:(?P<low>\d{1,2})\s*(?:\+|plus)?\s*(?:-|–|to)\s*(?P<high>\d{1,2})|(?P<one>\d{1,2})\s*\+?)"
-    r"\s*(?:\+\s*)?(?:yrs?|years?)\b",
+    rf"(?:(?P<low>\d{{1,2}}){_GAP}(?:plus[\s]*+)?(?:-|–|to){_GAP}(?P<high>\d{{1,2}})|(?P<one>\d{{1,2}}))"
+    rf"{_GAP}(?:plus[\s]*+)?(?:yrs?|years?)\b",
     re.I,
 )
 _WORD_YEARS = re.compile(

@@ -518,3 +518,42 @@ def test_slashed_dates_are_not_mistaken_for_year_only_ranges():
     analysis = m.analyze("Requirements: 2+ years of experience", "Acme, 01/2020 - 03/2024\n")
     assert analysis.resume_dates_unread == ()
     assert "clears this" in analysis.years[0].verdict(analysis.years_to_compare)
+
+
+# -- the years pattern on hostile input -------------------------------------------------
+
+
+def test_the_years_pattern_does_not_blow_up_on_a_long_run_of_spaces():
+    """It was written \\s*(?:\\+|plus)?\\s*, two runs of optional whitespace either side of an
+    optional token, which gives the engine a quadratic number of ways to divide one run of
+    spaces. "5" followed by 20,000 spaces, which fits inside MAX_TEXT, cost about seven seconds
+    of CPU per request. CodeQL calls it a polynomial regular expression on uncontrolled data."""
+    import time
+
+    hostile = "5" + " " * (m.MAX_TEXT - 1)
+    start = time.perf_counter()
+    m.read_years(hostile)
+    assert time.perf_counter() - start < 0.1
+
+
+def test_a_whole_analysis_of_hostile_input_stays_quick():
+    import time
+
+    hostile = "5" + " " * (m.MAX_TEXT - 1)
+    start = time.perf_counter()
+    m.analyze(hostile, hostile)
+    assert time.perf_counter() - start < 1.0
+
+
+@pytest.mark.parametrize(
+    "sentence,expected",
+    [
+        ("5 to 7 years of experience", 5),
+        ("5 plus years of experience", 5),
+        ("10+ years of hands-on work", 10),
+        ("a 10 year warranty", None),
+    ],
+)
+def test_the_rewritten_pattern_reads_the_same_sentences(sentence, expected):
+    """The possessive rewrite must not change what counts as a requirement."""
+    assert m.read_years(sentence) == expected
