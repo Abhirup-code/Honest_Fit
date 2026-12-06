@@ -154,14 +154,44 @@ class Requirements:
     gates: list[Gate] = field(default_factory=list)
 
 
+def _years_matches(sentence: str) -> list[tuple[int, int]]:
+    """Every "N years" in a sentence that reads as a requirement, as (years, where it starts)."""
+    found = []
+    for match in _YEARS.finditer(sentence):
+        if _YEARS_CONTEXT.match(sentence[match.end() : match.end() + 30]):
+            found.append((int(match.group("low") or match.group("one")), match.start()))
+    if not found:
+        worded = _WORD_YEARS.search(sentence)
+        if worded:
+            found.append((_WORD_NUMBERS[worded.group("word").lower()], worded.start()))
+    return found
+
+
 def read_years(sentence: str) -> int | None:
     """The smallest number of years a sentence asks for, or None. A range takes its low end,
     because "3-5 years" screens on 3."""
-    for match in _YEARS.finditer(sentence):
-        if _YEARS_CONTEXT.match(sentence[match.end() : match.end() + 30]):
-            return int(match.group("low") or match.group("one"))
-    worded = _WORD_YEARS.search(sentence)
-    return _WORD_NUMBERS[worded.group("word").lower()] if worded else None
+    years = [n for n, _ in _years_matches(sentence)]
+    return min(years, default=None)
+
+
+def years_by_skill(sentence: str) -> list[tuple[int, set[str]]]:
+    """Each "N years" in the sentence, with only the skills that belong to it.
+
+    A sentence can carry more than one requirement: "5 years of Python and 3 years of Go". Reading
+    one number and handing it to every skill in the sentence made Go look like a five year ask,
+    and overstating a requirement on a tool built to stop people talking themselves out of
+    applying is the wrong way to be wrong.
+
+    The sentence is cut at each number, so every skill is scored against the figure it follows.
+    Text before the first number goes with that first number, because "Docker and Kubernetes, 3+
+    years of hands-on experience" puts the skills in front.
+    """
+    matches = _years_matches(sentence)
+    if not matches:
+        return []
+    bounds = [start for _, start in matches[1:]] + [len(sentence)]
+    starts = [0] + [start for _, start in matches[1:]]
+    return [(years, find_skills(sentence[a:b])) for (years, _), a, b in zip(matches, starts, bounds, strict=True)]
 
 
 _GATES = tuple((kind, re.compile(pattern, re.I), advice) for kind, pattern, advice in GATES)
@@ -217,20 +247,19 @@ def read_job(job: str) -> Requirements:
     found_years: dict[tuple[int, str | None], YearsRequirement] = {}
     for line in job[:MAX_TEXT].splitlines():
         for sentence in _SENTENCE.split(line):
-            years = read_years(sentence)
-            # A floor of zero is not a floor. "0-1 years as a software engineer" and "0 to 2 years"
-            # are entry-level markers, and listing them as "0+ years" under what you must clear
-            # was noise on exactly the postings most worth applying to.
-            if not years:
-                continue
-            skills = sorted(find_skills(sentence), key=str.lower)
             optional = bool(_PREFERRED_LINE.search(sentence))
             text = " ".join(sentence.split()).strip(" \t•-*·")
-            for skill in skills or [None]:
-                already = found_years.get((years, skill))
-                # Stated as required anywhere beats stated as preferred, as with the skills above.
-                if already is None or (not already.required and not optional):
-                    found_years[(years, skill)] = YearsRequirement(years, skill, not optional, text[:180])
+            for years, near in years_by_skill(sentence):
+                # A floor of zero is not a floor. "0-1 years as a software engineer" and "0 to 2
+                # years" are entry-level markers, and listing them as "0+ years" under what you
+                # must clear was noise on exactly the postings most worth applying to.
+                if not years:
+                    continue
+                for skill in sorted(near, key=str.lower) or [None]:
+                    already = found_years.get((years, skill))
+                    # Stated as required anywhere beats stated as preferred, as with the skills above.
+                    if already is None or (not already.required and not optional):
+                        found_years[(years, skill)] = YearsRequirement(years, skill, not optional, text[:180])
     reqs.years = list(found_years.values())
     reqs.gates = read_gates(job)
     reqs.preferred -= reqs.required  # asked for anywhere as required wins

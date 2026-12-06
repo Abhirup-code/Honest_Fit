@@ -419,3 +419,38 @@ def test_a_truncated_resume_is_not_accused_of_overclaiming():
 def test_the_largest_claim_in_the_resume_is_the_one_checked():
     assert m.claimed_years("2 years here. 8+ years of experience. 3 years there.") == 8
     assert m.claimed_years("No numbers at all.") is None
+
+
+# -- more than one years requirement in one sentence ------------------------------------
+
+
+def test_each_years_figure_keeps_its_own_skills():
+    """One number was read per sentence and handed to every skill in it, so the Go requirement
+    below came out as five years. Overstating a requirement is the wrong way for this tool to be
+    wrong: it talks people out of applying."""
+    reqs = m.read_job("5 years of Python and 3 years of Go")
+    assert sorted((y.years, y.skill) for y in reqs.years) == [(3, "Go"), (5, "Python")]
+
+
+def test_a_general_requirement_survives_a_specific_one_beside_it():
+    """This one lost both facts: the 7 year general requirement vanished and AWS was reported as
+    needing 7 rather than 2."""
+    reqs = m.read_job("Requirements: 7+ years of experience, including 2 years of AWS")
+    assert sorted((y.years, y.skill) for y in reqs.years) == [(2, "AWS"), (7, None)]
+
+
+def test_one_figure_still_covers_every_skill_beside_it():
+    """The split must not break the ordinary case of one number and several skills."""
+    reqs = m.read_job("5+ years of Python and Docker")
+    assert sorted((y.years, y.skill) for y in reqs.years) == [(5, "Docker"), (5, "Python")]
+
+
+def test_skills_named_before_the_number_still_count():
+    reqs = m.read_job("Docker and Kubernetes, 3+ years of hands-on experience")
+    assert sorted((y.years, y.skill) for y in reqs.years) == [(3, "Docker"), (3, "Kubernetes")]
+
+
+def test_read_years_reports_the_smallest_when_a_sentence_holds_several():
+    """Its docstring always said "smallest"; it returned whichever came first."""
+    assert m.read_years("5 years of Python and 3 years of Go") == 3
+    assert m.read_years("3 years of Python and 5 years of Go") == 3
