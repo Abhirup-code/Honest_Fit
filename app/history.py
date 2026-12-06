@@ -109,6 +109,28 @@ def read_spans(text: str, today: dt.date | None = None) -> list[Span]:
     return sorted(found, key=lambda s: (s.start, s.end))
 
 
+# A date range written with years only: "2016 - 2023", "2014 to 2016", "2019 - Present". These
+# cannot be counted, because a resume that says 2016 might mean January or December and this
+# module does not guess. They still have to be noticed: a resume mixing one dated job with three
+# year-only ones gives a total that looks complete and is years short.
+_BARE_RANGE = re.compile(rf"(?<![\d/]){_YEAR}{_DASH}(?:{_YEAR}|{_NOW})(?![\d/])", re.I)
+
+
+def unreadable_ranges(text: str, spans: list[Span]) -> list[str]:
+    """Year-only date ranges that no parsed span already covers, in the order they appear.
+
+    A span's own text is checked for the range rather than its position, because "Jan 2020 - Mar
+    2024" contains no bare range and "2020 - 2024" inside a longer parsed match cannot happen.
+    """
+    counted = " ".join(span.text for span in spans)
+    found = []
+    for match in _BARE_RANGE.finditer(text):
+        text_of = " ".join(match.group(0).split())
+        if text_of not in counted:
+            found.append(text_of)
+    return found
+
+
 def merge(spans: list[Span]) -> list[Span]:
     """Overlapping and touching spans combined, so time is counted once.
 

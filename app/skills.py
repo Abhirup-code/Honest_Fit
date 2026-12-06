@@ -70,7 +70,10 @@ SKILLS: tuple[Skill, ...] = (
     _s("Azure", "cloud", "Microsoft Azure"),
     _s("GCP", "cloud", "Google Cloud", "Google Cloud Platform"),
     _s("EC2", "aws-compute"),
-    _s("Lambda", "aws-compute", "AWS Lambda"),
+    # Capitalised only: "lambda expressions" in Java and "lambda functions" in Python are
+    # ordinary vocabulary, and matching them told people a Java post wanted an AWS service it
+    # had never mentioned. Same treatment as React, Rust and Excel above.
+    _s("Lambda", "aws-compute", "AWS Lambda", case_sensitive=True),
     _s("S3", "aws-storage", "Amazon S3"),
     _s("IAM", "access", "AWS IAM", "identity and access management"),
     _s("CloudWatch", "monitoring", "AWS CloudWatch"),
@@ -221,9 +224,49 @@ def _compile(skill: Skill) -> re.Pattern[str]:
 _MATCHERS: tuple[tuple[Skill, re.Pattern[str]], ...] = tuple((skill, _compile(skill)) for skill in SKILLS)
 
 
-def find_skills(text: str) -> set[str]:
-    """Every catalogued skill mentioned anywhere in the text, by its standard name."""
-    return {skill.name for skill, rx in _MATCHERS if rx.search(text)}
+def _covered(spans: set[tuple[int, int]]) -> set[tuple[int, int]]:
+    """The spans that sit inside a strictly longer one, found in a single ordered sweep.
+
+    Sorted by start ascending and end descending, any span whose end does not beat the furthest
+    end seen so far is covered by something that began no later and finished no earlier. Spans
+    are deduplicated first, so two skills matching exactly the same text never swallow each
+    other. Comparing every pair instead took 1.2 seconds on a full-length resume, which is both
+    a visible wait and a cheap way to tie up the server.
+    """
+    covered = set()
+    furthest = -1
+    for span in sorted(spans, key=lambda s: (s[0], -s[1])):
+        if span[1] <= furthest:
+            covered.add(span)
+        else:
+            furthest = span[1]
+    return covered
+
+
+def find_skills(text: str, *, named_outright: bool = False) -> set[str]:
+    """Every catalogued skill mentioned anywhere in the text, by its standard name.
+
+    named_outright drops a skill whose every mention sits inside a longer skill's name. The two
+    callers want different answers to the same text, and the difference is not a detail:
+
+    A resume saying "GitHub Actions" does show Git. Crediting it is right, so scanning a resume
+    uses the default and keeps it. Taking it away would mark Git missing against a post that
+    asks for Git, which talks someone out of applying over a skill they plainly have.
+
+    A post saying "GitHub Actions" has not asked for Git. Counting it as a second requirement
+    inflates what the score divides by, and it pushed a two-skill post up to three, which is the
+    threshold where the app stops warning that it recognised too little to be worth a
+    percentage. Reading a post passes named_outright=True.
+    """
+    spans: dict[str, list[tuple[int, int]]] = {}
+    for skill, rx in _MATCHERS:
+        found = [m.span() for m in rx.finditer(text)]
+        if found:
+            spans[skill.name] = found
+    if not named_outright:
+        return set(spans)
+    covered = _covered({span for found in spans.values() for span in found})
+    return {name for name, found in spans.items() if any(span not in covered for span in found)}
 
 
 def mentions(skill_name: str, text: str) -> bool:

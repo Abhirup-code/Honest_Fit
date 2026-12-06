@@ -419,3 +419,141 @@ def test_a_truncated_resume_is_not_accused_of_overclaiming():
 def test_the_largest_claim_in_the_resume_is_the_one_checked():
     assert m.claimed_years("2 years here. 8+ years of experience. 3 years there.") == 8
     assert m.claimed_years("No numbers at all.") is None
+
+
+# -- more than one years requirement in one sentence ------------------------------------
+
+
+def test_each_years_figure_keeps_its_own_skills():
+    """One number was read per sentence and handed to every skill in it, so the Go requirement
+    below came out as five years. Overstating a requirement is the wrong way for this tool to be
+    wrong: it talks people out of applying."""
+    reqs = m.read_job("5 years of Python and 3 years of Go")
+    assert sorted((y.years, y.skill) for y in reqs.years) == [(3, "Go"), (5, "Python")]
+
+
+def test_a_general_requirement_survives_a_specific_one_beside_it():
+    """This one lost both facts: the 7 year general requirement vanished and AWS was reported as
+    needing 7 rather than 2."""
+    reqs = m.read_job("Requirements: 7+ years of experience, including 2 years of AWS")
+    assert sorted((y.years, y.skill) for y in reqs.years) == [(2, "AWS"), (7, None)]
+
+
+def test_one_figure_still_covers_every_skill_beside_it():
+    """The split must not break the ordinary case of one number and several skills."""
+    reqs = m.read_job("5+ years of Python and Docker")
+    assert sorted((y.years, y.skill) for y in reqs.years) == [(5, "Docker"), (5, "Python")]
+
+
+def test_skills_named_before_the_number_still_count():
+    reqs = m.read_job("Docker and Kubernetes, 3+ years of hands-on experience")
+    assert sorted((y.years, y.skill) for y in reqs.years) == [(3, "Docker"), (3, "Kubernetes")]
+
+
+def test_read_years_reports_the_smallest_when_a_sentence_holds_several():
+    """Its docstring always said "smallest"; it returned whichever came first."""
+    assert m.read_years("5 years of Python and 3 years of Go") == 3
+    assert m.read_years("3 years of Python and 5 years of Go") == 3
+
+
+def test_the_claim_check_reads_the_largest_number_on_the_page():
+    """It went through read_years, which reports the smallest in a sentence, so a resume saying
+    "3 years of Go and 10 years of Java" was treated as claiming three. A reader with a calendar
+    will challenge the ten."""
+    assert m.claimed_years("Senior engineer with 3 years of Go and 10 years of Java.") == 10
+    assert m.claimed_years("10 years of Java. 3 years of Go.") == 10
+    assert m.claimed_years("No numbers here at all.") is None
+
+
+def test_an_overstated_claim_is_still_caught_when_it_is_not_the_first_number():
+    """End to end: the resume's dates cover about two years, and it claims ten further along the
+    same sentence. The note has to fire on the ten."""
+    resume = "Engineer, 2 years of Go and 10 years of Java.\nAcme, Jan 2024 - Jan 2026\n"
+    analysis = m.analyze("Requirements: Java", resume)
+    assert any("says 10+ years" in note for note in analysis.notes)
+
+
+# -- date ranges the reader cannot count ------------------------------------------------
+
+
+def test_a_resume_mixing_dated_and_year_only_jobs_does_not_get_a_false_shortfall():
+    """Two of these three jobs are written "2016 - 2023", which history cannot count without
+    guessing a month. The total came out as 3.0 years and the tool told someone with twelve
+    years of experience they were 7.0 short. That is the most discouraging thing it can say and
+    it was wrong."""
+    resume = (
+        "Senior Engineer, Acme. Jan 2024 - Present\n"
+        "Engineer, Globex. 2016 - 2023\n"
+        "Junior Engineer, Initech. 2014 - 2016\n"
+    )
+    analysis = m.analyze("Requirements: 10+ years of experience", resume)
+
+    assert analysis.resume_dates_unread == ("2016 - 2023", "2014 - 2016")
+    assert analysis.years_partial
+    assert analysis.years_to_compare is None
+    assert analysis.years[0].verdict(analysis.years_to_compare) is None
+    assert any("written with years only" in note for note in analysis.notes)
+
+
+def test_a_fully_dated_resume_still_answers_the_requirement():
+    """The guard must only fire on ranges that really were skipped."""
+    resume = "Engineer, Acme. Jan 2016 - Jan 2024\n"
+    analysis = m.analyze("Requirements: 5+ years of experience", resume)
+
+    assert analysis.resume_dates_unread == ()
+    assert not analysis.years_partial
+    assert "clears this" in analysis.years[0].verdict(analysis.years_to_compare)
+
+
+def test_a_resume_dated_only_in_years_says_so_rather_than_nothing():
+    """No span at all, so there is no floor to report. The reader should still learn why."""
+    analysis = m.analyze("Requirements: 5+ years of experience", "Engineer, Globex. 2016 - 2023\n")
+
+    assert analysis.resume_years is None
+    assert any("written with years only" in note for note in analysis.notes)
+    assert any("Jan 2016 - Mar 2023" in note for note in analysis.notes)
+
+
+def test_slashed_dates_are_not_mistaken_for_year_only_ranges():
+    analysis = m.analyze("Requirements: 2+ years of experience", "Acme, 01/2020 - 03/2024\n")
+    assert analysis.resume_dates_unread == ()
+    assert "clears this" in analysis.years[0].verdict(analysis.years_to_compare)
+
+
+# -- the years pattern on hostile input -------------------------------------------------
+
+
+def test_the_years_pattern_does_not_blow_up_on_a_long_run_of_spaces():
+    """It was written \\s*(?:\\+|plus)?\\s*, two runs of optional whitespace either side of an
+    optional token, which gives the engine a quadratic number of ways to divide one run of
+    spaces. "5" followed by 20,000 spaces, which fits inside MAX_TEXT, cost about seven seconds
+    of CPU per request. CodeQL calls it a polynomial regular expression on uncontrolled data."""
+    import time
+
+    hostile = "5" + " " * (m.MAX_TEXT - 1)
+    start = time.perf_counter()
+    m.read_years(hostile)
+    assert time.perf_counter() - start < 0.1
+
+
+def test_a_whole_analysis_of_hostile_input_stays_quick():
+    import time
+
+    hostile = "5" + " " * (m.MAX_TEXT - 1)
+    start = time.perf_counter()
+    m.analyze(hostile, hostile)
+    assert time.perf_counter() - start < 1.0
+
+
+@pytest.mark.parametrize(
+    "sentence,expected",
+    [
+        ("5 to 7 years of experience", 5),
+        ("5 plus years of experience", 5),
+        ("10+ years of hands-on work", 10),
+        ("a 10 year warranty", None),
+    ],
+)
+def test_the_rewritten_pattern_reads_the_same_sentences(sentence, expected):
+    """The possessive rewrite must not change what counts as a requirement."""
+    assert m.read_years(sentence) == expected

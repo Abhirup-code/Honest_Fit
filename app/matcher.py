@@ -26,9 +26,16 @@ _PREFERRED_LINE = re.compile(
 _SENTENCE = re.compile(r"(?<=[.;!?])\s+")
 # "5+ years", "3-5 years of experience", "at least two years". Years are the requirement people
 # are screened out on most often, and a skill match alone says nothing about them.
+# The gap between a number and the word "years": spaces and plus signs, taken possessively so
+# the engine never tries a different split of them. Written as \s*(?:\+|plus)?\s* it had two
+# runs of optional whitespace either side of an optional token, which is a quadratic number of
+# ways to divide one run of spaces. "5" followed by 20,000 spaces, which is inside MAX_TEXT,
+# took seven seconds of CPU; CodeQL calls this a polynomial regular expression on uncontrolled
+# data and it is right. A possessive class matches the run once and never reconsiders.
+_GAP = r"[\s+]*+"
 _YEARS = re.compile(
-    r"(?:(?P<low>\d{1,2})\s*(?:\+|plus)?\s*(?:-|–|to)\s*(?P<high>\d{1,2})|(?P<one>\d{1,2})\s*\+?)"
-    r"\s*(?:\+\s*)?(?:yrs?|years?)\b",
+    rf"(?:(?P<low>\d{{1,2}}){_GAP}(?:plus[\s]*+)?(?:-|–|to){_GAP}(?P<high>\d{{1,2}})|(?P<one>\d{{1,2}}))"
+    rf"{_GAP}(?:plus[\s]*+)?(?:yrs?|years?)\b",
     re.I,
 )
 _WORD_YEARS = re.compile(
@@ -154,14 +161,47 @@ class Requirements:
     gates: list[Gate] = field(default_factory=list)
 
 
+def _years_matches(sentence: str) -> list[tuple[int, int]]:
+    """Every "N years" in a sentence that reads as a requirement, as (years, where it starts)."""
+    found = []
+    for match in _YEARS.finditer(sentence):
+        if _YEARS_CONTEXT.match(sentence[match.end() : match.end() + 30]):
+            found.append((int(match.group("low") or match.group("one")), match.start()))
+    if not found:
+        worded = _WORD_YEARS.search(sentence)
+        if worded:
+            found.append((_WORD_NUMBERS[worded.group("word").lower()], worded.start()))
+    return found
+
+
 def read_years(sentence: str) -> int | None:
     """The smallest number of years a sentence asks for, or None. A range takes its low end,
     because "3-5 years" screens on 3."""
-    for match in _YEARS.finditer(sentence):
-        if _YEARS_CONTEXT.match(sentence[match.end() : match.end() + 30]):
-            return int(match.group("low") or match.group("one"))
-    worded = _WORD_YEARS.search(sentence)
-    return _WORD_NUMBERS[worded.group("word").lower()] if worded else None
+    years = [n for n, _ in _years_matches(sentence)]
+    return min(years, default=None)
+
+
+def years_by_skill(sentence: str) -> list[tuple[int, set[str]]]:
+    """Each "N years" in the sentence, with only the skills that belong to it.
+
+    A sentence can carry more than one requirement: "5 years of Python and 3 years of Go". Reading
+    one number and handing it to every skill in the sentence made Go look like a five year ask,
+    and overstating a requirement on a tool built to stop people talking themselves out of
+    applying is the wrong way to be wrong.
+
+    The sentence is cut at each number, so every skill is scored against the figure it follows.
+    Text before the first number goes with that first number, because "Docker and Kubernetes, 3+
+    years of hands-on experience" puts the skills in front.
+    """
+    matches = _years_matches(sentence)
+    if not matches:
+        return []
+    bounds = [start for _, start in matches[1:]] + [len(sentence)]
+    starts = [0] + [start for _, start in matches[1:]]
+    return [
+        (years, find_skills(sentence[a:b], named_outright=True))
+        for (years, _), a, b in zip(matches, starts, bounds, strict=True)
+    ]
 
 
 _GATES = tuple((kind, re.compile(pattern, re.I), advice) for kind, pattern, advice in GATES)
@@ -185,13 +225,19 @@ CLAIM_GAP_YEARS = 1.0
 
 
 def claimed_years(resume: str) -> int | None:
-    """The largest "N years" the resume says about itself, or None when it says none."""
-    found = []
-    for line in resume.splitlines():
-        for sentence in _SENTENCE.split(line):
-            years = read_years(sentence)
-            if years:
-                found.append(years)
+    """The largest "N years" the resume says about itself, or None when it says none.
+
+    Every figure in a sentence counts, not just one of them. This went through read_years, which
+    reports the smallest, so "3 years of Go and 10 years of Java" was read as a three year claim.
+    The check this feeds asks whether the resume claims more than its own dates support, and a
+    reader with a calendar will land on the largest number on the page, not the smallest.
+    """
+    found = [
+        years
+        for line in resume.splitlines()
+        for sentence in _SENTENCE.split(line)
+        for years, _ in _years_matches(sentence)
+    ]
     return max(found, default=None)
 
 
@@ -207,7 +253,7 @@ def read_job(job: str) -> Requirements:
             section = "required"
         # Judge each sentence on its own: "We use Java. Docker is a plus." makes only Docker optional.
         for sentence in _SENTENCE.split(line):
-            found = find_skills(sentence)
+            found = find_skills(sentence, named_outright=True)
             if not found:
                 continue
             optional = section == "preferred" or _PREFERRED_LINE.search(sentence)
@@ -217,20 +263,19 @@ def read_job(job: str) -> Requirements:
     found_years: dict[tuple[int, str | None], YearsRequirement] = {}
     for line in job[:MAX_TEXT].splitlines():
         for sentence in _SENTENCE.split(line):
-            years = read_years(sentence)
-            # A floor of zero is not a floor. "0-1 years as a software engineer" and "0 to 2 years"
-            # are entry-level markers, and listing them as "0+ years" under what you must clear
-            # was noise on exactly the postings most worth applying to.
-            if not years:
-                continue
-            skills = sorted(find_skills(sentence), key=str.lower)
             optional = bool(_PREFERRED_LINE.search(sentence))
             text = " ".join(sentence.split()).strip(" \t•-*·")
-            for skill in skills or [None]:
-                already = found_years.get((years, skill))
-                # Stated as required anywhere beats stated as preferred, as with the skills above.
-                if already is None or (not already.required and not optional):
-                    found_years[(years, skill)] = YearsRequirement(years, skill, not optional, text[:180])
+            for years, near in years_by_skill(sentence):
+                # A floor of zero is not a floor. "0-1 years as a software engineer" and "0 to 2
+                # years" are entry-level markers, and listing them as "0+ years" under what you
+                # must clear was noise on exactly the postings most worth applying to.
+                if not years:
+                    continue
+                for skill in sorted(near, key=str.lower) or [None]:
+                    already = found_years.get((years, skill))
+                    # Stated as required anywhere beats stated as preferred, as with the skills above.
+                    if already is None or (not already.required and not optional):
+                        found_years[(years, skill)] = YearsRequirement(years, skill, not optional, text[:180])
     reqs.years = list(found_years.values())
     reqs.gates = read_gates(job)
     reqs.preferred -= reqs.required  # asked for anywhere as required wins
@@ -267,11 +312,19 @@ class Analysis:
     # Years of work the resume's own date ranges add up to, or None when none could be read.
     resume_years: float | None = None
     resume_spans: tuple[str, ...] = ()
+    # Date ranges written with years only, which cannot be counted but must not be ignored.
+    resume_dates_unread: tuple[str, ...] = ()
 
     @property
     def years_partial(self) -> bool:
-        """True when dates may exist past the point the resume was cut off."""
-        return bool(self.resume_unread) and self.resume_years is not None
+        """True when the counted total is a floor rather than a sum.
+
+        Two things cause it. The resume was cut off at MAX_TEXT, so dates may exist past the end.
+        Or some of its ranges are written with years only, "2016 - 2023", which this cannot count
+        without guessing a month. Either way the total is short by an unknown amount, so it is
+        reported and not used to answer anything.
+        """
+        return bool(self.resume_unread or self.resume_dates_unread) and self.resume_years is not None
 
     @property
     def years_to_compare(self) -> float | None:
@@ -368,6 +421,7 @@ def analyze(job: str, resume: str) -> Analysis:
             "Skills further down may be missing from the match."
         )
     spans = history.read_spans(resume)
+    undated = tuple(history.unreadable_ranges(resume, spans))
     result = Analysis(
         fit_score(matched, missing),
         matched,
@@ -380,6 +434,7 @@ def analyze(job: str, resume: str) -> Analysis:
         resume_unread,
         history.total_years(spans) if spans else None,
         tuple(span.text for span in history.merge(spans)),
+        undated,
     )
     claimed = claimed_years(resume)
     counted = result.years_to_compare
@@ -390,9 +445,21 @@ def analyze(job: str, resume: str) -> Analysis:
             "missing dates or revisiting the claim."
         )
     if result.years_partial and result.years:
+        why = (
+            "the end of it was not read"
+            if result.resume_unread
+            else f"{'a date range is' if len(undated) == 1 else 'some date ranges are'} written with years "
+            f"only ({', '.join(undated[:3])}), which cannot be counted without guessing a month"
+        )
         notes.append(
             f"The {result.resume_years} years counted from your resume is a floor, not a total, because "
-            "the end of it was not read. The years requirements below are left for you to judge."
+            f"{why}. The years requirements below are left for you to judge."
+        )
+    elif undated and not spans:
+        notes.append(
+            f"The date ranges in your resume ({', '.join(undated[:3])}) are written with years only, so "
+            'no total could be counted. Adding months, as in "Jan 2016 - Mar 2023", lets this answer '
+            "the years requirements instead of listing them."
         )
     if result.thin:
         count = result.skills_compared

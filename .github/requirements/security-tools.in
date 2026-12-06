@@ -6,5 +6,6 @@ zizmor
 
 # Security floor (PYSEC-2026-4320); see requirements.in.
 certifi>=2026.10.19
-# Security floor (CVE-2026-112906 and related local lock-file attacks), allowed past the cooldown.
-filelock>=4.2.1
+# Security floor. 4.2.4 carries 30 advisories (CVE-2026-144333 and up), all fixed in 4.3.0;
+# CVE-2026-144405 is fixed in 4.2.12. Allowed past the cooldown.
+filelock>=4.3.0
