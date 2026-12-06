@@ -302,11 +302,19 @@ class Analysis:
     # Years of work the resume's own date ranges add up to, or None when none could be read.
     resume_years: float | None = None
     resume_spans: tuple[str, ...] = ()
+    # Date ranges written with years only, which cannot be counted but must not be ignored.
+    resume_dates_unread: tuple[str, ...] = ()
 
     @property
     def years_partial(self) -> bool:
-        """True when dates may exist past the point the resume was cut off."""
-        return bool(self.resume_unread) and self.resume_years is not None
+        """True when the counted total is a floor rather than a sum.
+
+        Two things cause it. The resume was cut off at MAX_TEXT, so dates may exist past the end.
+        Or some of its ranges are written with years only, "2016 - 2023", which this cannot count
+        without guessing a month. Either way the total is short by an unknown amount, so it is
+        reported and not used to answer anything.
+        """
+        return bool(self.resume_unread or self.resume_dates_unread) and self.resume_years is not None
 
     @property
     def years_to_compare(self) -> float | None:
@@ -403,6 +411,7 @@ def analyze(job: str, resume: str) -> Analysis:
             "Skills further down may be missing from the match."
         )
     spans = history.read_spans(resume)
+    undated = tuple(history.unreadable_ranges(resume, spans))
     result = Analysis(
         fit_score(matched, missing),
         matched,
@@ -415,6 +424,7 @@ def analyze(job: str, resume: str) -> Analysis:
         resume_unread,
         history.total_years(spans) if spans else None,
         tuple(span.text for span in history.merge(spans)),
+        undated,
     )
     claimed = claimed_years(resume)
     counted = result.years_to_compare
@@ -425,9 +435,21 @@ def analyze(job: str, resume: str) -> Analysis:
             "missing dates or revisiting the claim."
         )
     if result.years_partial and result.years:
+        why = (
+            "the end of it was not read"
+            if result.resume_unread
+            else f"{'a date range is' if len(undated) == 1 else 'some date ranges are'} written with years "
+            f"only ({', '.join(undated[:3])}), which cannot be counted without guessing a month"
+        )
         notes.append(
             f"The {result.resume_years} years counted from your resume is a floor, not a total, because "
-            "the end of it was not read. The years requirements below are left for you to judge."
+            f"{why}. The years requirements below are left for you to judge."
+        )
+    elif undated and not spans:
+        notes.append(
+            f"The date ranges in your resume ({', '.join(undated[:3])}) are written with years only, so "
+            'no total could be counted. Adding months, as in "Jan 2016 - Mar 2023", lets this answer '
+            "the years requirements instead of listing them."
         )
     if result.thin:
         count = result.skills_compared

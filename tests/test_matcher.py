@@ -471,3 +471,50 @@ def test_an_overstated_claim_is_still_caught_when_it_is_not_the_first_number():
     resume = "Engineer, 2 years of Go and 10 years of Java.\nAcme, Jan 2024 - Jan 2026\n"
     analysis = m.analyze("Requirements: Java", resume)
     assert any("says 10+ years" in note for note in analysis.notes)
+
+
+# -- date ranges the reader cannot count ------------------------------------------------
+
+
+def test_a_resume_mixing_dated_and_year_only_jobs_does_not_get_a_false_shortfall():
+    """Two of these three jobs are written "2016 - 2023", which history cannot count without
+    guessing a month. The total came out as 3.0 years and the tool told someone with twelve
+    years of experience they were 7.0 short. That is the most discouraging thing it can say and
+    it was wrong."""
+    resume = (
+        "Senior Engineer, Acme. Jan 2024 - Present\n"
+        "Engineer, Globex. 2016 - 2023\n"
+        "Junior Engineer, Initech. 2014 - 2016\n"
+    )
+    analysis = m.analyze("Requirements: 10+ years of experience", resume)
+
+    assert analysis.resume_dates_unread == ("2016 - 2023", "2014 - 2016")
+    assert analysis.years_partial
+    assert analysis.years_to_compare is None
+    assert analysis.years[0].verdict(analysis.years_to_compare) is None
+    assert any("written with years only" in note for note in analysis.notes)
+
+
+def test_a_fully_dated_resume_still_answers_the_requirement():
+    """The guard must only fire on ranges that really were skipped."""
+    resume = "Engineer, Acme. Jan 2016 - Jan 2024\n"
+    analysis = m.analyze("Requirements: 5+ years of experience", resume)
+
+    assert analysis.resume_dates_unread == ()
+    assert not analysis.years_partial
+    assert "clears this" in analysis.years[0].verdict(analysis.years_to_compare)
+
+
+def test_a_resume_dated_only_in_years_says_so_rather_than_nothing():
+    """No span at all, so there is no floor to report. The reader should still learn why."""
+    analysis = m.analyze("Requirements: 5+ years of experience", "Engineer, Globex. 2016 - 2023\n")
+
+    assert analysis.resume_years is None
+    assert any("written with years only" in note for note in analysis.notes)
+    assert any("Jan 2016 - Mar 2023" in note for note in analysis.notes)
+
+
+def test_slashed_dates_are_not_mistaken_for_year_only_ranges():
+    analysis = m.analyze("Requirements: 2+ years of experience", "Acme, 01/2020 - 03/2024\n")
+    assert analysis.resume_dates_unread == ()
+    assert "clears this" in analysis.years[0].verdict(analysis.years_to_compare)
