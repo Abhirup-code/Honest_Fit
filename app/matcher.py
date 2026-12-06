@@ -191,7 +191,10 @@ def years_by_skill(sentence: str) -> list[tuple[int, set[str]]]:
         return []
     bounds = [start for _, start in matches[1:]] + [len(sentence)]
     starts = [0] + [start for _, start in matches[1:]]
-    return [(years, find_skills(sentence[a:b])) for (years, _), a, b in zip(matches, starts, bounds, strict=True)]
+    return [
+        (years, find_skills(sentence[a:b], named_outright=True))
+        for (years, _), a, b in zip(matches, starts, bounds, strict=True)
+    ]
 
 
 _GATES = tuple((kind, re.compile(pattern, re.I), advice) for kind, pattern, advice in GATES)
@@ -243,7 +246,7 @@ def read_job(job: str) -> Requirements:
             section = "required"
         # Judge each sentence on its own: "We use Java. Docker is a plus." makes only Docker optional.
         for sentence in _SENTENCE.split(line):
-            found = find_skills(sentence)
+            found = find_skills(sentence, named_outright=True)
             if not found:
                 continue
             optional = section == "preferred" or _PREFERRED_LINE.search(sentence)
