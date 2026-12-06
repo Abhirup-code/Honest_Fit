@@ -97,10 +97,19 @@ class Verdict:
     reason: str = ""
 
 
+# A tip is meant to rewrite a line. The substring fallback below exists for a line the reader
+# re-wrapped or re-indented, not for a word lifted out of one: quoting "QA" and suggesting
+# "Senior QA architect leading the practice" passed every later check, because the two characters
+# really are in the resume and nothing invented was a catalogued skill or a digit. Below this
+# many characters, a quote is a fragment and has to match a line exactly.
+MIN_QUOTE = 20
+
+
 def check_tip(tip: Tip, resume: str) -> Verdict:
     original, suggestion = tip.original.strip(), tip.suggestion.strip()
     resume_lines = {_normal(line) for line in resume.splitlines() if line.strip()}
-    if _normal(original) not in resume_lines and _normal(original) not in _normal(resume):
+    quote = _normal(original)
+    if quote not in resume_lines and not (len(quote) >= MIN_QUOTE and quote in _normal(resume)):
         return Verdict(False, "quotes a line that is not in your resume")
     if _normal(suggestion) == _normal(original):
         return Verdict(False, "does not change anything")

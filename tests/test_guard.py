@@ -119,3 +119,40 @@ def test_five_hundred_is_not_mistaken_for_five():
         Tip(original="Found five hundred defects", suggestion="Found 5000 defects"), "Found five hundred defects\n"
     )
     assert not verdict.ok
+
+
+# -- a tip has to quote a line, not a word out of one -----------------------------------
+
+_FRAGMENT_RESUME = "EXPERIENCE\nQA Engineer at Wipro, where I tested booking systems\nMentored two new engineers\n"
+
+
+@pytest.mark.parametrize(
+    "original,suggestion",
+    [
+        ("QA", "Senior QA architect leading the practice"),
+        ("Wipro", "Wipro, where I ran the department"),
+        ("Engineer", "Engineering manager for the booking team"),
+    ],
+)
+def test_a_tip_cannot_build_a_claim_out_of_a_two_word_quote(original, suggestion):
+    """Quoting a fragment passed every later check: the characters really are in the resume, and
+    nothing invented was a catalogued skill or a digit. The seniority was invented all the same."""
+    verdict = check_tip(Tip(original=original, suggestion=suggestion), _FRAGMENT_RESUME)
+    assert not verdict.ok
+    assert "not in your resume" in verdict.reason
+
+
+def test_a_short_bullet_that_is_a_whole_line_is_still_fine():
+    """The length floor applies only to the substring fallback, never to a real line."""
+    assert check_tip(Tip(original="Led QA", suggestion="Ran QA"), "Led QA\nOther work\n").ok
+
+
+def test_a_rewrapped_line_still_matches():
+    """What the substring fallback is actually for."""
+    assert check_tip(
+        Tip(
+            original="QA Engineer at Wipro, where I tested booking systems",
+            suggestion="Tested booking systems as a QA Engineer at Wipro",
+        ),
+        _FRAGMENT_RESUME,
+    ).ok
