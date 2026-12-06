@@ -215,13 +215,19 @@ CLAIM_GAP_YEARS = 1.0
 
 
 def claimed_years(resume: str) -> int | None:
-    """The largest "N years" the resume says about itself, or None when it says none."""
-    found = []
-    for line in resume.splitlines():
-        for sentence in _SENTENCE.split(line):
-            years = read_years(sentence)
-            if years:
-                found.append(years)
+    """The largest "N years" the resume says about itself, or None when it says none.
+
+    Every figure in a sentence counts, not just one of them. This went through read_years, which
+    reports the smallest, so "3 years of Go and 10 years of Java" was read as a three year claim.
+    The check this feeds asks whether the resume claims more than its own dates support, and a
+    reader with a calendar will land on the largest number on the page, not the smallest.
+    """
+    found = [
+        years
+        for line in resume.splitlines()
+        for sentence in _SENTENCE.split(line)
+        for years, _ in _years_matches(sentence)
+    ]
     return max(found, default=None)
 
 

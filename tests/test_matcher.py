@@ -454,3 +454,20 @@ def test_read_years_reports_the_smallest_when_a_sentence_holds_several():
     """Its docstring always said "smallest"; it returned whichever came first."""
     assert m.read_years("5 years of Python and 3 years of Go") == 3
     assert m.read_years("3 years of Python and 5 years of Go") == 3
+
+
+def test_the_claim_check_reads_the_largest_number_on_the_page():
+    """It went through read_years, which reports the smallest in a sentence, so a resume saying
+    "3 years of Go and 10 years of Java" was treated as claiming three. A reader with a calendar
+    will challenge the ten."""
+    assert m.claimed_years("Senior engineer with 3 years of Go and 10 years of Java.") == 10
+    assert m.claimed_years("10 years of Java. 3 years of Go.") == 10
+    assert m.claimed_years("No numbers here at all.") is None
+
+
+def test_an_overstated_claim_is_still_caught_when_it_is_not_the_first_number():
+    """End to end: the resume's dates cover about two years, and it claims ten further along the
+    same sentence. The note has to fire on the ten."""
+    resume = "Engineer, 2 years of Go and 10 years of Java.\nAcme, Jan 2024 - Jan 2026\n"
+    analysis = m.analyze("Requirements: Java", resume)
+    assert any("says 10+ years" in note for note in analysis.notes)
