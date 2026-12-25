@@ -594,3 +594,18 @@ def test_the_ways_a_post_says_it_will_not_sponsor(sentence):
 )
 def test_a_post_that_does_sponsor_is_not_flagged(sentence):
     assert m.read_gates(sentence) == []
+
+
+@pytest.mark.parametrize(
+    ("sentence", "kind"),
+    [
+        ("Valid driver\u2019s license needed.", "Driving"),
+        ("We can\u2019t sponsor visas.", "Work authorization"),
+        ("Master\u2019s required.", "Degree"),
+    ],
+)
+def test_a_curly_apostrophe_does_not_hide_a_gate(sentence, kind):
+    """What a job board actually gives you when you copy from it."""
+    found = m.read_gates(sentence)
+    assert [g.kind for g in found] == [kind]
+    assert found[0].sentence == sentence, "shown the way the post wrote it"

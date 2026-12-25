@@ -23,6 +23,8 @@ All notable changes to Honest Fit are listed here. The format follows
   earned. `skills_compared` and `thin` are in the JSON API for callers that show the score.
 
 ### Fixed
+- Hard requirements written with a curly apostrophe were missed, which is how job boards write them: "valid
+  driver’s license" and "we can’t sponsor".
 - Most ways of refusing sponsorship were missed. "Unable to sponsor" was found, but "unable to provide
   sponsorship", "will not sponsor", "cannot offer visa sponsorship" and "not eligible for sponsorship" were not, so
   a post that rules out visa holders came back with no hard requirements.

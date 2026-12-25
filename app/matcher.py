@@ -223,6 +223,10 @@ def years_by_skill(sentence: str) -> list[tuple[int, set[str]]]:
     ]
 
 
+# Job boards and Word set apostrophes as curly quotes, and the patterns above are written with the
+# straight one, so "valid driver\u2019s license" and "we can\u2019t sponsor" were invisible to them.
+_STRAIGHT = str.maketrans({"\u2019": "'", "\u2018": "'", "\u02bc": "'"})
+
 _GATES = tuple((kind, re.compile(pattern, re.I), advice) for kind, pattern, advice in GATES)
 
 
@@ -232,8 +236,9 @@ def read_gates(job: str) -> list[Gate]:
     for line in job[:MAX_TEXT].splitlines():
         for sentence in _SENTENCE.split(line):
             text = " ".join(sentence.split()).strip(" \t•-*·")
+            plain = text.translate(_STRAIGHT)  # to search only: the sentence is shown as it was written
             for kind, pattern, advice in _GATES:
-                if kind not in found and pattern.search(text):
+                if kind not in found and pattern.search(plain):
                     found[kind] = Gate(kind, advice, text[:180])
     return [found[kind] for kind, _, _ in _GATES if kind in found]
 
