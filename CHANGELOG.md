@@ -23,6 +23,8 @@ All notable changes to Honest Fit are listed here. The format follows
   earned. `skills_compared` and `thin` are in the JSON API for callers that show the score.
 
 ### Fixed
+- A job post could close the fence that marks it as data. Removing "</job_post>" from "</job_</job_post>post>" left a
+  working "</job_post>" behind, and other spellings of the tag were not removed at all.
 - The honesty guard compared digits and ignored what followed them, so "$500" could be rewritten as "$500K", "20" as
   "20M" and "5 reports" as "5x". Amounts are now compared at full size, which also stops "1,000,000" and "1 million"
   from being treated as different.

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
@@ -70,8 +71,10 @@ SYSTEM = (
 
 
 def _fence(label: str, text: str) -> str:
-    # Keep pasted text from closing our delimiters early.
-    clean = text[:MAX_PROMPT_TEXT].replace(f"</{label}>", "").replace(f"<{label}>", "")
+    # Keep pasted text from closing our delimiters early. Every "<" that could begin one of our tags
+    # is swapped for a lookalike. Deleting the tags was not enough: "</job_</job_post>post>" lost its
+    # middle and became a working tag, and "</JOB_POST >" was never matched to begin with.
+    clean = re.sub(r"<(?=\s*/?\s*(?:job_post|resume)\b)", "\u2039", text[:MAX_PROMPT_TEXT], flags=re.I)
     return f"<{label}>\n{clean}\n</{label}>"
 
 
