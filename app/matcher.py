@@ -60,15 +60,34 @@ _WORD_NUMBERS = {
 }
 
 
+# Every way of saying no to sponsoring. The first version needed the word "sponsor" to come straight
+# after the refusal and to stop there, so "unable to sponsor" was found while "unable to provide
+# sponsorship", "will not sponsor" and "cannot offer visa sponsorship" were not. The words allowed in
+# between are listed rather than left open, so that "we do not charge for sponsored lunches" stays out.
+_REFUSES = (
+    r"(?:do(?:es)? not|don't|doesn't|cannot|can not|can't|will not|won't|unable to|"
+    r"not (?:currently )?(?:able|willing|in a position) to)"
+)
+_BETWEEN = (
+    r"(?:\s+(?:currently|be able to|provide|offer|support|consider|any|new|a|the|"
+    r"employment|work|immigration|visas?|H-?1B))"
+)
+_NO_SPONSOR = (
+    rf"{_REFUSES}{_BETWEEN}{{0,5}}\s+sponsor(?:s|ship)?|"
+    r"(?:not|in)\s?eligible for (?:\w+ ){0,3}sponsorship|"
+    r"sponsorship (?:is |will )?not (?:be )?(?:currently )?(?:available|offered|provided)|"
+    r"without (?:\w+ ){0,6}sponsorship|"
+    r"(?:do|does|will|must) not (?:now )?(?:\w+ ){0,5}(?:require|need) (?:\w+ ){0,3}sponsorship"
+)
+
+
 # Requirements no rewording of a resume can satisfy. Finding these early saves an application:
 # they are the reason a strong match still gets rejected.
 GATES: tuple[tuple[str, str, str], ...] = (
     (
         "Work authorization",
         r"\b(?:must be (?:a )?(?:US|U\.S\.) (?:citizen|person)|US citizenship required|"
-        r"citizens? only|no (?:visa )?sponsorship|not (?:able|willing) to sponsor|"
-        r"(?:do(?:es)? not|cannot|can't|unable to) (?:provide |offer )?sponsor|"
-        r"without (?:current or future )?sponsorship|green card holders?)\b",
+        rf"citizens? only|no (?:visa )?sponsorship|{_NO_SPONSOR}|green card holders?)\b",
         "Check this before applying: it rules out some work authorizations.",
     ),
     (

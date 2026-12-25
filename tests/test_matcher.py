@@ -557,3 +557,40 @@ def test_a_whole_analysis_of_hostile_input_stays_quick():
 def test_the_rewritten_pattern_reads_the_same_sentences(sentence, expected):
     """The possessive rewrite must not change what counts as a requirement."""
     assert m.read_years(sentence) == expected
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "We are unable to provide sponsorship.",
+        "We cannot offer visa sponsorship.",
+        "We will not sponsor visas.",
+        "The company will not provide employment visa sponsorship for this role.",
+        "We do not currently offer H-1B sponsorship.",
+        "This role is not eligible for visa sponsorship.",
+        "This position is ineligible for sponsorship.",
+        "Visa sponsorship is not available.",
+        "Sponsorship will not be provided.",
+        "Must be authorized to work in the US without the need for visa sponsorship.",
+        "Candidates must not now or in the future require sponsorship.",
+    ],
+)
+def test_the_ways_a_post_says_it_will_not_sponsor(sentence):
+    """Every one of these was missed. It is the line that decides an application for anyone on a
+    visa, and the report came back looking clear."""
+    assert [g.kind for g in m.read_gates(sentence)] == ["Work authorization"]
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "Visa sponsorship is available.",
+        "We will sponsor visas for strong candidates.",
+        "This role is eligible for visa sponsorship.",
+        "You will work with our sponsorship team on events.",
+        "We do not charge for sponsored lunches.",
+        "Open to candidates with OPT and CPT.",
+    ],
+)
+def test_a_post_that_does_sponsor_is_not_flagged(sentence):
+    assert m.read_gates(sentence) == []

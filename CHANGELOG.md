@@ -23,6 +23,9 @@ All notable changes to Honest Fit are listed here. The format follows
   earned. `skills_compared` and `thin` are in the JSON API for callers that show the score.
 
 ### Fixed
+- Most ways of refusing sponsorship were missed. "Unable to sponsor" was found, but "unable to provide
+  sponsorship", "will not sponsor", "cannot offer visa sponsorship" and "not eligible for sponsorship" were not, so
+  a post that rules out visa holders came back with no hard requirements.
 - A date range in the future was counted as experience, so a typed year or an incoming role bought years of seniority. Ranges starting after this month are dropped and ones merely ending later are clipped to now.
 - A truncated resume no longer gets a years verdict. Its total is a floor rather than a sum, and comparing a floor to "6+ years" produced a confident shortfall that could be the opposite of true.
 - "0-1 years as a software engineer" was reported as a requirement for "0+ years of experience". A floor of
