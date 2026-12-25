@@ -23,6 +23,9 @@ All notable changes to Honest Fit are listed here. The format follows
   earned. `skills_compared` and `thin` are in the JSON API for callers that show the score.
 
 ### Fixed
+- The honesty guard compared digits and ignored what followed them, so "$500" could be rewritten as "$500K", "20" as
+  "20M" and "5 reports" as "5x". Amounts are now compared at full size, which also stops "1,000,000" and "1 million"
+  from being treated as different.
 - Any word with a month's letters in it was read as that month, so "Marketing 2020 - Present" counted as a job from
   March 2020 and added years of experience the resume had not dated.
 - Hard requirements written with a curly apostrophe were missed, which is how job boards write them: "valid

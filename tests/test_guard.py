@@ -182,3 +182,33 @@ def test_numbers_are_read_the_same_however_they_are_written(text, expected):
     from app.guard import _numbers
 
     assert _numbers(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("original", "suggestion"),
+    [
+        ("Saved $500 in licence costs a year", "Cut licence costs by $500K a year"),
+        ("Handled 20 tickets per day for the team", "Resolved 20M tickets per day for the team"),
+        ("Processed 2 rows of settings by hand", "Processed 2 million rows of settings"),
+        ("Improved 5 reports for the sales team", "Made sales reporting 5x faster"),
+        ("Fixed 30 defects before the release", "Cut defects by 30% before the release"),
+    ],
+)
+def test_the_same_digits_cannot_carry_a_bigger_claim(original, suggestion):
+    """The guard compared digits, so $500 becoming $500K looked like no change at all."""
+    verdict = check_tip(tip(original, suggestion), original)
+    assert not verdict.ok
+    assert "adds the number" in verdict.reason
+
+
+@pytest.mark.parametrize(
+    ("original", "suggestion"),
+    [
+        ("Saved $500K in licence costs", "Cut licence costs by $500,000"),
+        ("Processed 1,000,000 rows a night", "Loaded 1 million rows a night"),
+        ("Processed 3.5 million rows a night", "Loaded 3.5M rows a night"),
+        ("Cut release time by 30 percent", "Reduced release time by 30%"),
+    ],
+)
+def test_the_same_amount_written_another_way_is_allowed(original, suggestion):
+    assert check_tip(tip(original, suggestion), original).ok

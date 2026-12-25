@@ -4,11 +4,21 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from decimal import Decimal
 
 from .llm import Tip
 from .skills import find_skills
 
-_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
+# A figure with whatever changes its size attached: "1,500", "3.5", "$500K", "2 million", "30%", "5x".
+# Only the digits used to be compared, so "Saved $500" could come back as "Saved $500K", and "5
+# reports" as "5x faster", with the guard seeing the same 500 and the same 5.
+_NUMBER = re.compile(
+    r"(?P<digits>\d[\d,]*(?:\.\d+)?)"
+    r"(?:(?P<suffix>k|m|mm|b|bn|x)(?![A-Za-z0-9])|\s?(?P<percent>%|percent\b)|"
+    r"[ -](?P<word>hundred|thousand|million|billion)\b)?",
+    re.I,
+)
+_SUFFIXES = {"k": 1000, "m": 1_000_000, "mm": 1_000_000, "b": 1_000_000_000, "bn": 1_000_000_000}
 _BULLET = re.compile(r"^[\s•\-*·]+")
 
 # Numbers written as words. The guard blocked "500" becoming "5000" and waved through "two"
@@ -86,8 +96,20 @@ def _worded_numbers(text: str) -> set[int]:
 
 def _numbers(text: str) -> set[str]:
     """Every quantity in the text, with words and digits reduced to the same token."""
-    digits = {n.replace(",", "") for n in _NUMBER.findall(text)}
-    return digits | {str(n) for n in _worded_numbers(text)}
+    found = {_figure(match) for match in _NUMBER.finditer(text)}
+    # Taken out before the words are read, or the "million" in "2 million" would count again alone.
+    return found | {str(n) for n in _worded_numbers(_NUMBER.sub(" . ", text))}
+
+
+def _figure(match: re.Match[str]) -> str:
+    """One written figure as a plain number, keeping the unit when it makes a different claim."""
+    value = Decimal(match["digits"].replace(",", ""))
+    suffix = (match["suffix"] or "").lower()
+    value *= _SUFFIXES.get(suffix, 1) * _SCALES.get((match["word"] or "").lower(), 1)
+    text = f"{value.normalize():f}"
+    if match["percent"]:
+        return f"{text}%"
+    return f"{text}x" if suffix == "x" else text
 
 
 def _normal(text: str) -> str:
