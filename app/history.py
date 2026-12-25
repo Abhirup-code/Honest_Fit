@@ -26,8 +26,13 @@ MONTHS = {
     "nov": 11,
     "dec": 12,
 }
-# Any longer spelling of the same month: "sept", "september", "Jun.", "June,".
-_MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?"
+# The spellings of a month and nothing else: "sept", "September", "Jun.", "June,". This used to be
+# three letters followed by any others, starting anywhere, so "Marketing 2020 - Present" was read as
+# March 2020, and "Summary 2019 - Present" was too, from the middle of the word.
+_MONTH = (
+    r"(?<![A-Za-z])(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|"
+    r"sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?,?"
+)
 _YEAR = r"(?:19|20)\d{2}"
 # "to", an en dash, an em dash or a hyphen. Spaces around it are optional, and a newline is not
 # allowed: two dates on separate lines are two jobs, not one range.

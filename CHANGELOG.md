@@ -23,6 +23,8 @@ All notable changes to Honest Fit are listed here. The format follows
   earned. `skills_compared` and `thin` are in the JSON API for callers that show the score.
 
 ### Fixed
+- Any word with a month's letters in it was read as that month, so "Marketing 2020 - Present" counted as a job from
+  March 2020 and added years of experience the resume had not dated.
 - Hard requirements written with a curly apostrophe were missed, which is how job boards write them: "valid
   driver’s license" and "we can’t sponsor".
 - Most ways of refusing sponsorship were missed. "Unable to sponsor" was found, but "unable to provide

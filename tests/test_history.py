@@ -208,3 +208,29 @@ def test_both_date_styles_in_one_resume_are_counted_once_each():
     resume = "Engineer   07/2021 - 11/2024\nIntern   Jun 2020 to Jul 2020"
     assert [s.months for s in spans(resume)] == [2, 41]
     assert total_months(spans(resume)) == 43
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Marketing 2020 - Present",
+        "Summary 2019 - Present",
+        "Decorator 2015 to Jun 2020",
+        "Novartis 2016 - Mar 2023",
+    ],
+)
+def test_a_word_that_contains_a_month_is_not_a_month(text):
+    """ "Marketing 2020 - Present" counted as a job from March 2020: nearly seven years, invented
+    out of a department name. The module promises not to guess."""
+    assert read_spans(text, dt.date(2026, 12, 1)) == []
+
+
+def test_a_department_with_years_only_is_reported_as_uncounted():
+    from app.history import unreadable_ranges
+
+    assert unreadable_ranges("Marketing 2020 - Present", []) == ["2020 - Present"]
+
+
+@pytest.mark.parametrize("month", ["Sep", "Sept", "Sept.", "September", "september,"])
+def test_every_spelling_of_september_still_counts(month):
+    assert read_spans(f"{month} 2020 - Oct 2020", dt.date(2026, 12, 1))[0].months == 2
